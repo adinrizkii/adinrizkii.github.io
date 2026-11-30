@@ -85,6 +85,8 @@
   /* ---------- Navigation pill + active section ---------- */
   const links = $('#links'), pill = $('.pill', links);
   const movePill = a => {
+    // the link under the pill gets contrasting text (gold pill in Burgundy, lime pill in Forest)
+    $$('a', links).forEach(x => x.classList.toggle('pilled', x === a));
     if (!a) { pill.style.opacity = 0; return; }
     pill.style.opacity = 1;
     pill.style.width = a.offsetWidth + 'px';
@@ -157,10 +159,10 @@
         const t = k / 48 * 2 * Math.PI * 2;
         return `${(20 + k * 5.83).toFixed(1)},${(128 - amp * Math.sin(t - 1.6) - 10 * Math.sin(2 * t) + shift).toFixed(1)}`;
       }).join(' ');
-      return svg(`<text x="24" y="52" class="t-sm">Hourly demand · actual vs forecast</text>
+      return svg(`<text x="24" y="52" class="t-sm">Daily orders · actual vs forecast</text>
         <polyline class="ln d" pathLength="1" points="${pts(0, 30)}"/>
         <polyline class="ln hi-s dash" points="${pts(4, 27)}"/>
-        <rect class="hi" x="206" y="160" width="92" height="24" rx="12"/><text x="252" y="176" text-anchor="middle" class="on-hi">MAPE 5.96%</text>`);
+        <rect class="hi" x="196" y="160" width="102" height="24" rx="12"/><text x="247" y="176" text-anchor="middle" class="on-hi">WAPE −21%</text>`);
     },
     roc() {         // ROC curve, CV AUC 0.994
       return svg(`<rect class="trk" x="40" y="46" width="250" height="130" rx="6" opacity=".1"/>
@@ -203,33 +205,44 @@
         <polyline class="ln dash" points="${rw}"/>`);
     }
   };
+  ICON.plus = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  ICON.image = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></svg>';
+  const bySlug = s => PROJECTS.find(p => p.slug === s);
+  const artFor = p => `<div class="art v${PROJECTS.indexOf(p) % 3}">${VIZ[p.viz] ? VIZ[p.viz]() : ''}</div>`;
+  const badgeFor = p => `<span class="status ${esc(p.status)}">${p.status === 'github' ? ICON.github : ''}${esc(STATUS[p.status] || '')}</span>`;
+  let skill = null;   // active skill from the About section
+
   const card = (p, i) => {
     const link = p.status === 'github' && p.repo;
-    const badge = `<span class="status ${esc(p.status)}">${p.status === 'github' ? ICON.github : ''}${esc(STATUS[p.status] || '')}</span>`;
-    const v = PROJECTS.indexOf(p) % 3;
-    const art = `<div class="art v${v}">${VIZ[p.viz] ? VIZ[p.viz]() : ''}</div>`;
-    const thumb = link
-      ? `<a class="thumb" href="${esc(p.repo)}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true">${badge}${art}</a>`
-      : `<div class="thumb">${badge}${art}</div>`;
-    const action = link
-      ? `<a class="more" href="${esc(p.repo)}" target="_blank" rel="noopener">View code on GitHub ${ICON.arrow}</a>`
-      : `<span class="more off">${esc(STATUS[p.status] || '')}</span>`;
+    const n = (p.images || []).length;
+    const match = skill && (p.skills || []).includes(skill);
     return `
-    <article class="card in" style="--d:${i * 70}ms">
-      ${thumb}
+    <article class="card in${match ? ' match' : ''}" style="--d:${i * 70}ms" data-slug="${esc(p.slug)}">
+      <button class="thumb" type="button" data-open="${esc(p.slug)}" tabindex="-1" aria-hidden="true">
+        ${badgeFor(p)}${artFor(p)}
+        ${n ? `<span class="thumb-count">${ICON.image}${n} charts</span>` : ''}
+        <span class="thumb-cta">${ICON.plus}Open case study</span>
+      </button>
       <div class="body">
         <p class="meta">${esc(p.category)} · ${esc(p.period)}</p>
         <h3>${esc(p.title)}</h3>
         <p>${esc(p.desc)}</p>
         <div class="metrics">${(p.metrics || []).map(m => `<div><b title="${esc(m.value)}">${esc(m.value)}</b><span>${esc(m.label)}</span></div>`).join('')}</div>
         <ul class="tags">${(p.tags || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-        ${action}
+        <div class="actions">
+          <button class="more" type="button" data-open="${esc(p.slug)}">Case study ${ICON.plus}</button>
+          ${link ? `<a class="more" href="${esc(p.repo)}" target="_blank" rel="noopener">${ICON.github}Code ${ICON.arrow}</a>`
+                 : `<span class="more off">${esc(STATUS[p.status] || '')}</span>`}
+        </div>
       </div>
     </article>`;
   };
 
+  const skillBar = $('#skillFilter');
+  const currentList = () => skill ? PROJECTS.filter(p => (p.skills || []).includes(skill))
+                              : cur === 'All' ? PROJECTS : PROJECTS.filter(p => p.category === cur);
   const render = (delay = 1200) => {
-    const list = cur === 'All' ? PROJECTS : PROJECTS.filter(p => p.category === cur);
+    const list = currentList();
     grid.setAttribute('aria-busy', 'true');
     grid.innerHTML = skeleton(Math.min(list.length || 3, 6));
     clearTimeout(loadT);
@@ -242,12 +255,22 @@
       });
     }, reduce ? 150 : delay);
   };
+  const setCat = c => {
+    cur = c;
+    $$('.fchip', filters).forEach(x => { const on = x.dataset.cat === c; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  };
   filters.addEventListener('click', e => {
     const b = e.target.closest('.fchip');
-    if (!b || b.dataset.cat === cur) return;
-    cur = b.dataset.cat;
-    $$('.fchip', filters).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+    if (!b || (b.dataset.cat === cur && !skill)) return;
+    setSkill(null, false);
+    setCat(b.dataset.cat);
     render(550);
+  });
+  // Whole card opens the case study (links inside keep working)
+  grid.addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    const c = e.target.closest('.card[data-slug]');
+    if (c) openProject(c.dataset.slug);
   });
   render();
 
@@ -281,10 +304,49 @@
   initTab(); addEventListener('resize', initTab);
   document.fonts?.ready.then(initTab);
 
-  /* ---------- Skills + certifications ---------- */
-  $('#skills-groups').innerHTML = Object.entries(SKILLS).map(([g, items]) => `
+  /* ---------- Skills (interactive) + certifications ---------- */
+  const usedBy = s => PROJECTS.filter(p => (p.skills || []).includes(s));
+  const skillsEl = $('#skills-groups');
+  // Only skills used by at least one project are shown; the rest stay hidden until a project uses them
+  skillsEl.innerHTML = Object.entries(SKILLS)
+    .map(([g, items]) => [g, items.filter(s => usedBy(s).length)])
+    .filter(([, items]) => items.length)
+    .map(([g, items]) => `
     <div class="sgroup"><p class="meta">${esc(g)}</p>
-      <ul class="skills">${items.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>`).join('');
+      <ul class="skills">${items.map(s => {
+        const n = usedBy(s).length;
+        return `<li><button class="skill" type="button" data-skill="${esc(s)}" aria-pressed="false" title="${n} project${n > 1 ? 's' : ''} use${n > 1 ? '' : 's'} ${esc(s)}">${esc(s)}<span>${n}</span></button></li>`;
+      }).join('')}</ul></div>`).join('');
+  function setSkill(s, go = true) {
+    skill = s;
+    $$('.skill[data-skill]').forEach(b => b.setAttribute('aria-pressed', b.dataset.skill === s));
+    if (s) {
+      const n = usedBy(s).length;
+      setCat('All');
+      skillBar.innerHTML = `<span>Showing <b>${n}</b> project${n > 1 ? 's' : ''} that use <mark>${esc(s)}</mark></span>
+        <button class="clear" type="button">Clear ${ICON.plus}</button>`;
+      skillBar.hidden = false;
+    } else {
+      skillBar.hidden = true;
+    }
+    if (go) {
+      render(450);
+      if (s) document.getElementById('projects').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+    }
+  }
+  skillsEl.addEventListener('click', e => {
+    const b = e.target.closest('.skill[data-skill]');
+    if (b) setSkill(skill === b.dataset.skill ? null : b.dataset.skill);
+  });
+  // hovering a skill previews which projects use it
+  const hint = $('.skills-hint'), hintText = hint.textContent;
+  skillsEl.addEventListener('pointerover', e => {
+    const b = e.target.closest('.skill[data-skill]');
+    hint.textContent = b ? 'Used in: ' + usedBy(b.dataset.skill).map(p => p.title).join(' · ') : hintText;
+    hint.classList.toggle('on', !!b);
+  });
+  skillsEl.addEventListener('pointerleave', () => { hint.textContent = hintText; hint.classList.remove('on'); });
+  skillBar.addEventListener('click', e => { if (e.target.closest('.clear')) setSkill(null); });
   const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>';
   $('#certs').innerHTML = CERTIFICATES.map(c => `
     <article class="cert-card rv">
@@ -327,6 +389,189 @@
     });
   }, { threshold: 0.12 });
   $$('.rv').forEach(el => revealIO.observe(el));
+
+  /* ---------- Project case study (modal) ---------- */
+  const modal = $('#pmodal'), pmBody = $('#pm-body'), pmInner = $('.pm-inner', modal);
+  let idx = 0, lastFocus = null;
+  const fillModal = (dir = 0) => {
+    const p = PROJECTS[idx], d = p.details || {}, imgs = p.images || [];
+    const link = p.status === 'github' && p.repo;
+    const note = p.status === 'internal'
+      ? 'This work uses internal company data, so screenshots are not shared.'
+      : link ? 'The charts are in the GitHub repository.'
+      : 'Charts will appear here once the repository is public.';
+    pmBody.innerHTML = `
+      <div class="pm-top">
+        <div class="pm-art">${badgeFor(p)}${artFor(p)}</div>
+        <div class="pm-head">
+          <p class="meta">${esc(p.category)} · ${esc(p.period)}</p>
+          <h2 id="pm-title">${esc(p.title)}</h2>
+          <p class="pm-desc">${esc(p.desc)}</p>
+          <div class="metrics">${(p.metrics || []).map(m => `<div><b>${esc(m.value)}</b><span>${esc(m.label)}</span></div>`).join('')}</div>
+        </div>
+      </div>
+      <div class="pm-story">
+        ${d.problem ? `<section><span class="pm-num">01</span><h3>The question</h3><p>${esc(d.problem)}</p></section>` : ''}
+        ${d.approach ? `<section><span class="pm-num">02</span><h3>What I did</h3><ul>${d.approach.map(a => `<li>${esc(a)}</li>`).join('')}</ul></section>` : ''}
+        ${d.result ? `<section class="pm-result"><span class="pm-num">03</span><h3>Result</h3><p>${esc(d.result)}</p></section>` : ''}
+      </div>
+      <h3 class="pm-sub">Charts from the notebook</h3>
+      ${imgs.length ? `<div class="pm-gallery">${imgs.map((im, k) => `
+        <figure${im.wide ? ' class="wide"' : ''}>
+          <button type="button" class="pm-shot" data-lb="${k}" aria-label="Enlarge chart: ${esc(im.caption)}">
+            <img src="${esc(im.src)}" alt="${esc(im.caption)}" loading="lazy">
+          </button>
+          <figcaption>${esc(im.caption)}</figcaption>
+        </figure>`).join('')}</div>`
+        : `<p class="pm-note">${ICON.image}${note}</p>`}
+      <div class="pm-foot">
+        <div>
+          <p class="meta">Skills used · click to see related projects</p>
+          <ul class="skills">${(p.skills || []).map(s => `<li><button class="skill" type="button" data-skill-jump="${esc(s)}">${esc(s)}</button></li>`).join('')}</ul>
+        </div>
+        ${link ? `<a class="btn btn-primary" href="${esc(p.repo)}" target="_blank" rel="noopener">${ICON.github}View code on GitHub</a>`
+               : `<span class="status-line">${esc(STATUS[p.status] || '')}</span>`}
+      </div>`;
+    $('#pm-count').textContent = `${idx + 1} / ${PROJECTS.length}`;
+    pmInner.scrollTop = 0;
+    if (dir && !reduce) {
+      pmBody.animate([{ opacity: 0, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }],
+                     { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  };
+  function openProject(slug) {
+    const i = PROJECTS.findIndex(p => p.slug === slug);
+    if (i < 0) return;
+    idx = i;
+    fillModal();
+    if (!modal.open) { lastFocus = document.activeElement; modal.showModal(); }
+    history.replaceState(null, '', '#project-' + slug);
+  }
+  const step = dir => {
+    idx = (idx + dir + PROJECTS.length) % PROJECTS.length;
+    fillModal(dir);
+    history.replaceState(null, '', '#project-' + PROJECTS[idx].slug);
+  };
+  modal.addEventListener('click', e => {
+    if (e.target === modal || e.target.closest('[data-close]')) return modal.close();
+    const st = e.target.closest('[data-step]');
+    if (st) return step(+st.dataset.step);
+    const sk = e.target.closest('[data-skill-jump]');
+    if (sk) { modal.close(); setSkill(sk.dataset.skillJump); return; }
+    const shot = e.target.closest('[data-lb]');
+    if (shot) { const im = PROJECTS[idx].images[+shot.dataset.lb]; openLightbox(im.src, im.caption); }
+  });
+  modal.addEventListener('keydown', e => {
+    if (lb.open) return;
+    if (e.key === 'ArrowRight') step(1);
+    if (e.key === 'ArrowLeft') step(-1);
+  });
+  modal.addEventListener('close', () => {
+    if (location.hash.startsWith('#project-')) history.replaceState(null, '', location.pathname + location.search);
+    lastFocus?.focus?.({ preventScroll: true });
+  });
+
+  /* ---------- Lightbox for charts and photos ---------- */
+  const lb = $('#lightbox');
+  const lbImg = $('#lbImg'), lbVid = $('#lbVid');
+  function openLightbox(src, cap, video) {
+    lbImg.hidden = !!video; lbVid.hidden = !video;
+    if (video) { lbVid.src = video; lbVid.play().catch(() => {}); }
+    else { lbImg.src = src; lbImg.alt = cap; }
+    $('#lbCap').textContent = cap;
+    lb.showModal();
+  }
+  lb.addEventListener('click', e => { if (e.target !== lbVid) lb.close(); });
+  lb.addEventListener('close', () => { lbVid.pause(); lbVid.removeAttribute('src'); lbVid.load(); });
+
+  /* ---------- "Inside the notebooks" chart strip ---------- */
+  const shots = PROJECTS.flatMap(p => (p.images || []).map(im => ({ p, im })));
+  const nbTrack = $('#nbTrack');
+  if (shots.length) {
+    nbTrack.innerHTML = shots.map(({ p, im }) => `
+      <button class="nb-card" type="button" data-open="${esc(p.slug)}" style="--c:${esc(p.colors?.[0] || 'var(--acc)')}">
+        <span class="nb-img"><img src="${esc(im.src)}" alt="" loading="lazy"></span>
+        <span class="nb-cap"><b>${esc(p.title)}</b>${esc(im.caption)}</span>
+      </button>`).join('');
+    nbTrack.addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openProject(b.dataset.open); });
+    $$('[data-nb]').forEach(b => b.addEventListener('click', () =>
+      nbTrack.scrollBy({ left: +b.dataset.nb * nbTrack.clientWidth * 0.8, behavior: reduce ? 'auto' : 'smooth' })));
+  } else {
+    $('#notebooks').hidden = true;
+  }
+
+  /* ---------- Moments (own photos and videos from PHOTOS in data.js) ---------- */
+  const photos = typeof PHOTOS !== 'undefined' ? PHOTOS : [];
+  if (photos.length) {
+    const anySize = photos.some(ph => ph.size);
+    const mg = $('#momentsGrid');
+    $('#moments').hidden = false;
+    mg.innerHTML = photos.map((ph, k) => {
+      const size = ph.size || (!anySize && k === 0 ? 'wide' : '');
+      const media = ph.video
+        ? `<video src="${esc(ph.video)}" data-start="${+ph.start || 0}" poster="${esc(ph.poster || '')}" muted loop playsinline preload="metadata" aria-hidden="true"${ph.focus ? ` style="object-position:${esc(ph.focus)}"` : ''}></video>
+           <span class="play-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></span>`
+        : `<img src="${esc(ph.src)}" alt="${esc(ph.caption)}" loading="lazy"${ph.focus ? ` style="object-position:${esc(ph.focus)}"` : ''}>`;
+      return `<figure class="moment${size ? ' ' + esc(size) : ''}">
+        <button type="button" data-photo="${k}" aria-label="${ph.video ? 'Play video' : 'Enlarge photo'}: ${esc(ph.caption)}">${media}</button>
+        <figcaption>${esc(ph.caption)}</figcaption>
+      </figure>`;
+    }).join('');
+    // slider arrows (same behaviour as the chart strip)
+    const mNav = $$('[data-mm]');
+    const syncNav = () => {
+      const max = mg.scrollWidth - mg.clientWidth - 2;
+      mNav[0].disabled = mg.scrollLeft <= 2;
+      mNav[1].disabled = mg.scrollLeft >= max;
+      $('.mm-nav').hidden = max <= 0;
+    };
+    mNav.forEach(b => b.addEventListener('click', () =>
+      mg.scrollBy({ left: +b.dataset.mm * mg.clientWidth * 0.8, behavior: reduce ? 'auto' : 'smooth' })));
+    mg.addEventListener('scroll', () => requestAnimationFrame(syncNav), { passive: true });
+    addEventListener('resize', syncNav);
+    $$('img,video', mg).forEach(m => m.addEventListener(m.tagName === 'IMG' ? 'load' : 'loadedmetadata', syncNav, { once: true }));
+    syncNav();
+    mg.addEventListener('click', e => {
+      const b = e.target.closest('[data-photo]');
+      if (b) { const ph = photos[+b.dataset.photo]; openLightbox(ph.src, ph.caption, ph.video); }
+    });
+    // silent preview videos play only while visible (and never with reduced motion)
+    if (!reduce) {
+      const vio = new IntersectionObserver(es => es.forEach(en => {
+        if (en.isIntersecting) en.target.play().catch(() => {}); else en.target.pause();
+      }), { threshold: 0.3 });
+      $$('video', mg).forEach(v => {
+        // first play starts at the poster frame, later loops run the whole clip
+        const s = +v.dataset.start;
+        if (s) v.addEventListener('loadedmetadata', () => { v.currentTime = s; }, { once: true });
+        vio.observe(v);
+      });
+    }
+  }
+
+  /* ---------- Reading progress + back to top ---------- */
+  const bar = $('#progress'), ring = $('#ringVal'), toTop = $('#toTop');
+  let ticking = false;
+  const onScroll = () => {
+    ticking = false;
+    const h = document.documentElement.scrollHeight - innerHeight;
+    const p = h > 0 ? Math.min(1, scrollY / h) : 0;
+    bar.style.transform = `scaleX(${p})`;
+    ring.style.strokeDashoffset = 100 - p * 100;
+    toTop.classList.toggle('show', scrollY > innerHeight * 0.8);
+  };
+  addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+  addEventListener('resize', onScroll);
+  onScroll();
+  toTop.addEventListener('click', () => {
+    scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    $('.logo').focus({ preventScroll: true });
+  });
+
+  /* ---------- Deep link: #project-<slug> opens that case study ---------- */
+  const fromHash = () => { const m = location.hash.match(/^#project-(.+)$/); if (m) openProject(m[1]); };
+  fromHash();
+  addEventListener('hashchange', fromHash);
 
   $('#yr').textContent = new Date().getFullYear();
 }
