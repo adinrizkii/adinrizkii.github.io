@@ -43,6 +43,22 @@ const PROJECTS = [
     colors: ["#E30A17", "#ffb4a2"]
   },
   {
+    title: "META Stock Forecasting",
+    viz: "stock",
+    category: "Time Series",
+    period: "Nov 2025 – now",
+    desc: "Leakage-free rebuild of an earlier forecast that only matched a random walk. Six models and walk-forward tests showed no significant edge; conformal intervals gave sharper uncertainty.",
+    metrics: [
+      { value: "0.9945", label: "best Theil U2 (GRU)" },
+      { value: "94.8%", label: "interval coverage" },
+      { value: "37%", label: "narrower intervals" }
+    ],
+    tags: ["Python", "GRU", "LSTM", "XGBoost", "Conformal"],
+    status: "github",
+    repo: "https://github.com/adinrizkii/meta-stock-forecasting",
+    colors: ["#0866FF", "#a5c8ff"]
+  },
+  {
     title: "Telkomsel Revenue Dashboard",
     viz: "dashboard",
     category: "BI & SQL",
@@ -121,22 +137,6 @@ const PROJECTS = [
     status: "soon",
     repo: "",
     colors: ["#ff6b4a", "#ffd23f"]
-  },
-  {
-    title: "META Stock Forecasting",
-    viz: "stock",
-    category: "Time Series",
-    period: "Nov 2025 – now",
-    desc: "Rebuilding an earlier LSTM forecast with a leakage-free setup: chronological train/validation/test, walk-forward refits, a random-walk benchmark, Diebold–Mariano tests and conformal intervals.",
-    metrics: [
-      { value: "7", label: "models vs random walk" },
-      { value: "10", label: "seeds per network" },
-      { value: "DM", label: "tests vs random walk" }
-    ],
-    tags: ["Python", "LSTM", "GRU", "XGBoost", "Conformal"],
-    status: "progress",
-    repo: "",
-    colors: ["#0866FF", "#a5c8ff"]
   }
 ];
 
